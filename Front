@@ -1,0 +1,110 @@
+// app.js - frontend simples para consumir API
+const apiBase = 'http://localhost:4000/api/componentes';
+
+async function listarComponentes() {
+  try {
+    const res = await fetch(apiBase);
+    const dados = await res.json();
+    preencherTabela(dados);
+  } catch (err) {
+    alert('Erro ao conectar com o backend.');
+    console.error(err);
+  }
+}
+
+function preencherTabela(dados) {
+  const tbody = document.querySelector('#tabela tbody');
+  tbody.innerHTML = '';
+  if (!dados || dados.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5">Nenhum componente cadastrado.</td></tr>`;
+    return;
+  }
+  dados.forEach(c => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(c.nome)}</td>
+      <td>${escapeHtml(c.categoria || '')}</td>
+      <td>${c.quantidade ?? 0}</td>
+      <td>${escapeHtml(c.localizacao || '')}</td>
+      <td>
+        <button class="edit" data-id="${c.id}">Editar</button>
+        <button class="del" data-id="${c.id}">Deletar</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// escape simples
+function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]); }); }
+
+document.getElementById('formComponente').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('compId').value;
+  const body = {
+    nome: document.getElementById('nome').value.trim(),
+    categoria: document.getElementById('categoria').value.trim(),
+    quantidade: Number(document.getElementById('quantidade').value || 0),
+    localizacao: document.getElementById('localizacao').value.trim(),
+    descricao: document.getElementById('descricao').value.trim()
+  };
+  if (!body.nome) { alert('Preencha o nome do componente.'); return; }
+
+  try {
+    if (id) {
+      await fetch(`${apiBase}/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    } else {
+      await fetch(apiBase, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    }
+    resetForm();
+    listarComponentes();
+  } catch (err) {
+    alert('Erro ao salvar componente.');
+    console.error(err);
+  }
+});
+
+document.getElementById('tabela').addEventListener('click', async (e) => {
+  if (e.target.classList.contains('edit')) {
+    const id = e.target.dataset.id;
+    const res = await fetch(`${apiBase}/${id}`);
+    if (res.ok) {
+      const c = await res.json();
+      document.getElementById('compId').value = c.id;
+      document.getElementById('nome').value = c.nome;
+      document.getElementById('categoria').value = c.categoria || '';
+      document.getElementById('quantidade').value = c.quantidade ?? 0;
+      document.getElementById('localizacao').value = c.localizacao || '';
+      document.getElementById('descricao').value = c.descricao || '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  } else if (e.target.classList.contains('del')) {
+    const id = e.target.dataset.id;
+    if (confirm('Deseja realmente deletar este componente?')) {
+      await fetch(`${apiBase}/${id}`, { method: 'DELETE' });
+      listarComponentes();
+    }
+  }
+});
+
+document.getElementById('busca').addEventListener('input', async (e) => {
+  const q = e.target.value.trim();
+  if (!q) return listarComponentes();
+  try {
+    const res = await fetch(`${apiBase}/search?q=${encodeURIComponent(q)}`);
+    const dados = await res.json();
+    preencherTabela(dados);
+  } catch (err) {
+    console.error(err);
+  }
+});
+
+document.getElementById('btnRefresh').addEventListener('click', listarComponentes);
+document.getElementById('btnCancelar').addEventListener('click', resetForm);
+
+function resetForm() {
+  document.getElementById('formComponente').reset();
+  document.getElementById('compId').value = '';
+}
+
+listarComponentes();
